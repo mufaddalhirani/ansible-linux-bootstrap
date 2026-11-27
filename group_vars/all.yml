@@ -1,0 +1,67 @@
+---
+# Non-secret lab defaults only. Override these per host or group as needed.
+lab_timezone: Europe/Berlin
+
+base_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - htop
+  - jq
+  - openssh-server
+  - python3
+  - python3-apt
+  - sudo
+  - tzdata
+  - unzip
+  - vim
+
+# Account creation is disabled by default. No password or SSH key is managed.
+create_admin_user: false
+admin_user: labadmin
+admin_group: labadmins
+admin_groups:
+  - sudo
+admin_shell: /bin/bash
+
+ssh_port: 22
+# Empty means this role does not add an AllowUsers directive.
+# If set, include the current ansible_user to avoid excluding the SSH session.
+ssh_allowed_users: []
+ssh_permit_root_login: "prohibit-password"
+# Opt-in only: null preserves the image's effective password-login settings.
+# Set to "no" only after verifying key-based login, or explicitly to "yes".
+ssh_password_authentication: null
+
+docker_user: "{{ admin_user }}"
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+docker_apt_repository_url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
+docker_apt_suite: "{{ ansible_distribution_release }}"
+docker_apt_component: stable
+docker_apt_key_url: "{{ docker_apt_repository_url }}/gpg"
+docker_apt_keyring: /etc/apt/keyrings/docker.asc
+docker_apt_architecture_map:
+  x86_64: amd64
+  aarch64: arm64
+  armv7l: armhf
+  ppc64le: ppc64el
+  s390x: s390x
+
+ufw_ssh_rule:
+  port: "{{ ssh_port }}"
+  proto: tcp
+  comment: Managed SSH access
+# Optional additional allow rules, for example:
+# - port: "443"
+#   proto: tcp
+#   src: "192.168.56.0/24"
+#   comment: HTTPS from the lab network
+ufw_extra_rules: []
+ufw_default_incoming_policy: deny
+ufw_default_outgoing_policy: allow
+ufw_logging: low

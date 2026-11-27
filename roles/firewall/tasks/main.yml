@@ -1,0 +1,56 @@
+---
+- name: Validate firewall settings
+  ansible.builtin.assert:
+    that:
+      - ufw_ssh_rule['port'] | int >= 1
+      - ufw_ssh_rule['port'] | int <= 65535
+      - ufw_ssh_rule['port'] | int == ssh_port | int
+      - ufw_ssh_rule['proto'] | default('tcp') == 'tcp'
+      - ufw_default_incoming_policy in ['allow', 'deny', 'reject']
+      - ufw_default_outgoing_policy in ['allow', 'deny', 'reject']
+      - ufw_logging in ['off', 'low', 'medium', 'high', 'full']
+    fail_msg: Check the UFW port and default policy variables.
+
+- name: Install UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Allow the managed SSH port before enabling the firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ ufw_ssh_rule['port'] | string }}"
+    proto: "{{ ufw_ssh_rule['proto'] | default('tcp') }}"
+    comment: "{{ ufw_ssh_rule['comment'] | default(omit) }}"
+
+- name: Apply additional inbound allow rules
+  community.general.ufw:
+    rule: allow
+    port: "{{ item['port'] | string }}"
+    proto: "{{ item['proto'] | default('tcp') }}"
+    src: "{{ item['src'] | default(omit) }}"
+    comment: "{{ item['comment'] | default(omit) }}"
+  loop: "{{ ufw_extra_rules }}"
+  loop_control:
+    label: "{{ item['port'] }}/{{ item['proto'] | default('tcp') }}"
+
+- name: Set the incoming default policy and enable UFW
+  community.general.ufw:
+    state: enabled
+    direction: incoming
+    policy: "{{ ufw_default_incoming_policy }}"
+    logging: "{{ ufw_logging }}"
+
+- name: Set the outgoing default policy
+  community.general.ufw:
+    state: enabled
+    direction: outgoing
+    policy: "{{ ufw_default_outgoing_policy }}"
+
+- name: Ensure the UFW service is enabled and running
+  ansible.builtin.service:
+    name: ufw
+    enabled: true
+    state: started

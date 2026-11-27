@@ -1,0 +1,19 @@
+# Managed by Ansible. Distribution defaults and other drop-ins are preserved.
+Port {{ ssh_port }}
+PermitRootLogin {{ ssh_permit_root_login }}
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2
+PermitEmptyPasswords no
+X11Forwarding no
+MaxAuthTries 3
+ClientAliveInterval 300
+ClientAliveCountMax 2
+LogLevel VERBOSE
+{% if ssh_allowed_users | length > 0 %}
+AllowUsers {{ ssh_allowed_users | join(' ') }}
+{% endif %}
+{% if ssh_password_authentication is not none %}
+# Password authentication is changed only because this setting is explicit.
+PasswordAuthentication {{ ssh_password_authentication }}
+KbdInteractiveAuthentication {{ ssh_password_authentication }}
+{% endif %}

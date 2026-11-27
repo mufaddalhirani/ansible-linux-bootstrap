@@ -1,0 +1,34 @@
+---
+- name: Bootstrap Debian and Ubuntu lab VMs
+  hosts: lab
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+
+  pre_tasks:
+    - name: Confirm the target is a supported lab VM
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Debian'
+          - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+          - ansible_facts['service_mgr'] == 'systemd'
+        fail_msg: This playbook requires a systemd-based Debian or Ubuntu VM.
+
+    - name: Validate the administrative account configuration
+      ansible.builtin.assert:
+        that:
+          - admin_user is string
+          - admin_user | length > 0
+          - create_admin_user | type_debug == 'bool'
+        fail_msg: Set a non-empty admin_user and a boolean create_admin_user value.
+
+  roles:
+    - role: common
+    - role: docker
+    - role: firewall
+    - role: ssh_hardening
+
+  post_tasks:
+    - name: Apply pending service handlers
+      ansible.builtin.meta: flush_handlers

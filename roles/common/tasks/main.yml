@@ -1,0 +1,37 @@
+---
+- name: Confirm the target is Debian or Ubuntu
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+    fail_msg: The common role supports Debian and Ubuntu lab VMs only.
+
+- name: Refresh the APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+
+- name: Set the lab timezone
+  community.general.timezone:
+    name: "{{ lab_timezone }}"
+
+- name: Create the administrative group
+  ansible.builtin.group:
+    name: "{{ admin_group }}"
+    state: present
+  when: create_admin_user | bool
+
+- name: Create the administrative user
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: "{{ ([admin_group] + admin_groups) | unique }}"
+    shell: "{{ admin_shell }}"
+    create_home: true
+    update_password: on_create
+    password_lock: true
+  when: create_admin_user | bool

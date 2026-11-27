@@ -1,0 +1,133 @@
+---
+- name: Verify the Debian and Ubuntu lab baseline
+  hosts: lab
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+
+  tasks:
+    - name: Confirm the target is a supported lab VM
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Debian'
+          - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+        fail_msg: Verification supports Debian and Ubuntu only.
+
+    - name: Gather installed package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Confirm required packages are installed
+      ansible.builtin.assert:
+        that:
+          - item in ansible_facts['packages']
+        fail_msg: "Required package is missing: {{ item }}"
+      loop: "{{ (base_packages + docker_packages + ['ufw']) | unique }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Confirm required services are running and enabled
+      ansible.builtin.assert:
+        that:
+          - "'ssh.service' in ansible_facts['services']"
+          - ansible_facts['services']['ssh.service']['state'] == 'running'
+          - ansible_facts['services']['ssh.service']['status'] == 'enabled'
+          - "'docker.service' in ansible_facts['services']"
+          - ansible_facts['services']['docker.service']['state'] == 'running'
+          - ansible_facts['services']['docker.service']['status'] == 'enabled'
+          - "'ufw.service' in ansible_facts['services']"
+          - ansible_facts['services']['ufw.service']['state'] == 'running'
+          - ansible_facts['services']['ufw.service']['status'] == 'enabled'
+
+    - name: Validate the complete SSH configuration
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Read the effective SSH configuration
+      ansible.builtin.command:
+        cmd: /usr/sbin/sshd -T
+      register: ssh_effective
+      changed_when: false
+
+    - name: Confirm the effective SSH port and key-based authentication
+      ansible.builtin.assert:
+        that:
+          - ("port " ~ (ssh_port | string)) in ssh_effective['stdout_lines']
+          - "'pubkeyauthentication yes' in ssh_effective['stdout_lines']"
+          - ("permitrootlogin " ~ ssh_permit_root_login) in ssh_effective['stdout_lines']
+
+    - name: Confirm the effective SSH allow list
+      ansible.builtin.assert:
+        that:
+          - ("allowusers " ~ (ssh_allowed_users | join(' '))) in ssh_effective['stdout_lines']
+      when: ssh_allowed_users | length > 0
+
+    - name: Confirm an explicitly configured password authentication policy
+      ansible.builtin.assert:
+        that:
+          - ("passwordauthentication " ~ ssh_password_authentication) in ssh_effective['stdout_lines']
+          - ("kbdinteractiveauthentication " ~ ssh_password_authentication) in ssh_effective['stdout_lines']
+      when: ssh_password_authentication is not none
+
+    - name: Read the UFW status
+      ansible.builtin.command:
+        cmd: /usr/sbin/ufw status verbose
+      register: ufw_status
+      changed_when: false
+
+    - name: Confirm UFW is active with the expected policies and SSH rule
+      ansible.builtin.assert:
+        that:
+          - "'Status: active' in ufw_status['stdout']"
+          - >-
+            ("Default: " ~ ufw_default_incoming_policy ~ " (incoming), " ~
+            ufw_default_outgoing_policy ~ " (outgoing)") in ufw_status['stdout']
+          - ufw_status['stdout_lines'] | select('search', '^' ~ (ssh_port | string) ~ '/tcp.*ALLOW IN') | list | length > 0
+
+    - name: Read the Docker daemon version
+      ansible.builtin.command:
+        cmd: /usr/bin/docker info --format {{ '{{.ServerVersion}}' }}
+      register: docker_info
+      changed_when: false
+
+    - name: Confirm the Docker daemon responds
+      ansible.builtin.assert:
+        that:
+          - docker_info['stdout'] | trim | length > 0
+
+    - name: Read the Docker group
+      ansible.builtin.getent:
+        database: group
+        key: docker
+
+    - name: Confirm Docker group membership
+      ansible.builtin.assert:
+        that:
+          - docker_user in ansible_facts['getent_group']['docker'][2]
+      when: docker_user != 'root'
+
+    - name: Confirm the configured administrative account exists
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ admin_user }}"
+      when: create_admin_user | bool
+
+    - name: Read the configured timezone
+      ansible.builtin.command:
+        cmd: /usr/bin/timedatectl show --property=Timezone --value
+      register: timezone_status
+      changed_when: false
+
+    - name: Confirm the configured timezone
+      ansible.builtin.assert:
+        that:
+          - timezone_status['stdout'] | trim == lab_timezone
+
+    - name: Summarize successful verification
+      ansible.builtin.debug:
+        msg: "Baseline checks passed for {{ inventory_hostname }}."

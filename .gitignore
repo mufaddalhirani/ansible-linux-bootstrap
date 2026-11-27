@@ -1,0 +1,15 @@
+.venv/
+.collections/
+.ansible/
+*.retry
+*.log
+*.pyc
+__pycache__/
+.DS_Store
+evidence/
+.vault*
+.env
+*.pem
+*.key
+id_rsa*
+id_ed25519*
