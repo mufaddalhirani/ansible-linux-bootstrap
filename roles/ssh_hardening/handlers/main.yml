@@ -1,12 +1,8 @@
 ---
-- name: Validate and reload SSH
-  ansible.builtin.block:
-    - name: Validate the complete SSH configuration
-      ansible.builtin.command:
-        cmd: /usr/sbin/sshd -t
-      changed_when: false
-
-    - name: Reload the SSH service
-      ansible.builtin.service:
-        name: ssh
-        state: reloaded
+- name: Validate complete SSH configuration before reload
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - /usr/sbin/sshd -t && systemctl reload ssh
+  changed_when: true
